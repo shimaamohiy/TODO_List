@@ -23,8 +23,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.todo_list.data.Task
+import com.example.todo_list.data.remote.RetrofitClient
 import com.example.todo_list.notifications.NotificationHelper
 import com.example.todo_list.utils.IntentHelper
+import com.example.todo_list.viewmodel.ChatViewModel
 import com.example.todo_list.viewmodel.TaskViewModel
 import java.util.Calendar
 
@@ -32,11 +34,22 @@ import java.util.Calendar
 @Composable
 fun HomeScreen(
     viewModel: TaskViewModel,
-    initialSharedText: String? = null
+    initialSharedText: String? = null,
+    onLogout: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
+    val chatViewModel = remember {
+        ChatViewModel(
+            agentApi = RetrofitClient.agentApi,
+            onTasksUpdated = {
+                viewModel.syncTasks()
+            }
+        )
+    }
+
     val visibleTasks by viewModel.filteredTasks.collectAsState()
+
     val totalCount by viewModel.totalCount.collectAsState()
     val completedCount by viewModel.completedCount.collectAsState()
     val progress by viewModel.progress.collectAsState()
@@ -99,27 +112,35 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    selectedTask = null
-                    showAddEditScreen = true
-                },
-                containerColor = Pink,
-                contentColor = MainText,
-                shape = CircleShape
-            ) {
-                Text("+", fontSize = 28.sp)
+            if (selectedItem != "AI Chat") {
+                FloatingActionButton(
+                    onClick = {
+                        selectedTask = null
+                        showAddEditScreen = true
+                    },
+                    containerColor = Pink,
+                    contentColor = MainText,
+                    shape = CircleShape
+                ) {
+                    Text("+", fontSize = 28.sp)
+                }
             }
         }
     ) { padding ->
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
+        if (selectedItem == "AI Chat") {
+            ChatScreen(
+                viewModel = chatViewModel,
+                modifier = Modifier.padding(padding)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
                 top = 14.dp,
                 bottom = 88.dp
             ),
@@ -138,7 +159,9 @@ fun HomeScreen(
                         fontSize = 13.sp,
                         color = GrayText
                     )
-
+                    TextButton(onClick = onLogout) {
+                        Text("Logout", color = DeepPurple)
+                    }
                     Spacer(Modifier.height(14.dp))
 
                     Text(
@@ -475,4 +498,5 @@ fun HomeScreen(
             }
         )
     }
+}
 }
