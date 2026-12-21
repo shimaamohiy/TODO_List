@@ -1,6 +1,6 @@
-
 package com.example.todo_list.auth
 
+import com.example.todo_list.data.remote.AuthApi
 import com.example.todo_list.data.remote.RegisterRequestDto
 import com.example.todo_list.data.remote.RetrofitClient
 import com.example.todo_list.data.remote.TokenManager
@@ -9,15 +9,16 @@ import retrofit2.HttpException
 import java.io.IOException
 
 class AuthRepository(
-    private val tokenManager: TokenManager
+    private val tokenManager: TokenManager,
+    private val authApi: AuthApi = RetrofitClient.authApi
 ) {
 
     suspend fun login(email: String, password: String): UserDto {
-        val response = RetrofitClient.authApi.login(email, password)
+        val response = authApi.login(email, password)
 
         tokenManager.saveToken(response.access_token)
 
-        val user = RetrofitClient.authApi.getProfile()
+        val user = authApi.getProfile()
 
         tokenManager.saveUser(user)
 
@@ -30,7 +31,7 @@ class AuthRepository(
         password: String
     ): UserDto {
 
-        RetrofitClient.authApi.register(
+        authApi.register(
             RegisterRequestDto(
                 full_name = fullName,
                 email = email,
@@ -47,7 +48,7 @@ class AuthRepository(
         }
 
         return try {
-            val user = RetrofitClient.authApi.getProfile()
+            val user = authApi.getProfile()
             tokenManager.saveUser(user)
             user
 
