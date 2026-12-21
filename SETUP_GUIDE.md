@@ -66,6 +66,8 @@ For a real phone:
 
 The address is built into the app. If the computer's IP address changes, build and install the app again.
 
+When testing a real phone, keep the backend window open and keep the computer connected to the same Wi-Fi. If the health page does not load from the phone, temporarily disable or reconfigure the firewall rule for Python, then confirm it works again before continuing.
+
 ## 4. Prepare the phone or emulator
 
 - **Real phone:** in Settings, open About phone and tap the build number seven times (on Xiaomi and Redmi, tap the OS or MIUI version). Then turn on **USB debugging** in Developer options, connect the USB cable, and accept the message on the phone. Xiaomi and Redmi phones also need **Install via USB**.
