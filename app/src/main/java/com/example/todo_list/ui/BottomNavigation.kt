@@ -22,7 +22,8 @@ fun BottomNavigation(
     val items = listOf(
         "Home" to "⌂",
         "Tasks" to "☷",
-        "Completed" to "✓"
+        "Completed" to "✓",
+        "AI Chat" to "🤖"
     )
 
     Box(

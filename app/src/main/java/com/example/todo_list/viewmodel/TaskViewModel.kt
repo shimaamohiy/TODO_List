@@ -1,3 +1,4 @@
+
 package com.example.todo_list.viewmodel
 
 import android.content.Context
@@ -5,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.todo_list.data.Task
 import com.example.todo_list.data.TaskRepository
+import com.example.todo_list.data.sync.TaskSyncScheduler
 import com.example.todo_list.notifications.NotificationHelper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +23,29 @@ class TaskViewModel(
     private val repository: TaskRepository,
     private val context: Context? = null
 ) : ViewModel() {
+
+    init {
+        scheduleSync()
+    }
+
+    private fun scheduleSync() {
+        context?.let { ctx ->
+            TaskSyncScheduler.schedule(
+                context = ctx,
+                userId = repository.userId
+            )
+        }
+    }
+
+    fun syncTasks() {
+        viewModelScope.launch {
+            try {
+                repository.syncTasks()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
 
     val allTasks: StateFlow<List<Task>> =
         repository.allTasks.stateIn(
@@ -66,8 +91,7 @@ class TaskViewModel(
 
     val progress: StateFlow<Float> =
         combine(completedCount, totalCount) { done, total ->
-            if (total == 0) 0f
-            else done.toFloat() / total
+            if (total == 0) 0f else done.toFloat() / total
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
@@ -81,7 +105,6 @@ class TaskViewModel(
     }
 
     val selectedPriority = MutableStateFlow("All")
-
     val selectedCategory = MutableStateFlow("All")
 
     fun updatePriority(priority: String) {
@@ -107,6 +130,7 @@ class TaskViewModel(
         ) { tasks, query, priority, category ->
 
             tasks.filter { task ->
+
                 val matchesSearch =
                     task.title.contains(query, ignoreCase = true) ||
                             task.description.contains(query, ignoreCase = true)
@@ -121,6 +145,7 @@ class TaskViewModel(
 
                 matchesSearch && matchesPriority && matchesCategory
             }
+
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
@@ -153,61 +178,110 @@ class TaskViewModel(
         onInserted: ((Task) -> Unit)? = null
     ) {
         viewModelScope.launch {
-            val newId = repository.insertTask(task)
-            val insertedTask = task.copy(id = newId.toInt())
-            targetContext?.let { ctx ->
-                NotificationHelper.scheduleReminder(ctx, insertedTask)
-            }
-            onInserted?.invoke(insertedTask)
-        }
-    }
+            try {
+                // Save locally first. No internet is required.
+                val insertedTask = repository.insertTask(task)
 
-    fun updateTask(task: Task, targetContext: Context? = context) {
-        viewModelScope.launch {
-            repository.updateTask(task)
-            targetContext?.let { ctx ->
-                if (task.isCompleted) {
-                    NotificationHelper.cancelReminder(ctx, task.id)
-                } else {
-                    NotificationHelper.scheduleReminder(ctx, task)
+                targetContext?.let { ctx ->
+                    NotificationHelper.scheduleReminder(ctx, insertedTask)
                 }
+
+                scheduleSync()
+
+                onInserted?.invoke(insertedTask)
+
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
     }
 
-    fun deleteTask(task: Task, targetContext: Context? = context) {
+    fun updateTask(
+        task: Task,
+        targetContext: Context? = context
+    ) {
         viewModelScope.launch {
-            repository.deleteTask(task)
-            targetContext?.let { ctx ->
-                NotificationHelper.cancelReminder(ctx, task.id)
+            try {
+                // Update Room and queue the operation.
+                repository.updateTask(task)
+
+                targetContext?.let { ctx ->
+                    if (task.isCompleted) {
+                        NotificationHelper.cancelReminder(ctx, task.id)
+                    } else {
+                        NotificationHelper.scheduleReminder(ctx, task)
+                    }
+                }
+
+                scheduleSync()
+
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    fun deleteTask(
+        task: Task,
+        targetContext: Context? = context
+    ) {
+        viewModelScope.launch {
+            try {
+                // Delete locally and queue remote deletion.
+                repository.deleteTask(task)
+
+                targetContext?.let { ctx ->
+                    NotificationHelper.cancelReminder(ctx, task.id)
+                }
+
+                scheduleSync()
+
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
     }
 
     fun deleteAllTasks() {
         viewModelScope.launch {
-            repository.deleteAllTasks()
-        }
-    }
-
-    fun toggleCompleted(task: Task, targetContext: Context? = context) {
-        viewModelScope.launch {
-            val newCompleted = !task.isCompleted
-            repository.setCompleted(
-                task.id,
-                newCompleted
-            )
-            targetContext?.let { ctx ->
-                if (newCompleted) {
-                    NotificationHelper.cancelReminder(ctx, task.id)
-                } else {
-                    NotificationHelper.scheduleReminder(ctx, task.copy(isCompleted = false))
-                }
+            try {
+                repository.deleteAllTasks()
+                scheduleSync()
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
     }
 
-    fun search(query: String) =
+    fun toggleCompleted(
+        task: Task,
+        targetContext: Context? = context
+    ) {
+        viewModelScope.launch {
+            val updatedTask = task.copy(
+                isCompleted = !task.isCompleted
+            )
+
+            try {
+                repository.updateTask(updatedTask)
+
+                targetContext?.let { ctx ->
+                    if (updatedTask.isCompleted) {
+                        NotificationHelper.cancelReminder(ctx, task.id)
+                    } else {
+                        NotificationHelper.scheduleReminder(ctx, updatedTask)
+                    }
+                }
+
+                scheduleSync()
+
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    fun search(query: String): Flow<List<Task>> =
         repository.searchTasks(query)
 
     fun getTaskById(taskId: Int): Flow<Task?> =
